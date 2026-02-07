@@ -52,9 +52,9 @@ def main():
     # TODO: Uncomment the following line to pass the first stage
     try:
         tool = chat.choices[0].message.tool_calls[0]
-        if tool.type == "function" and tool.function_call.name == "read":
+        if tool.type == "function" and tool.function.name == "read":
             args = json.loads(
-                tool.function_call.arguments
+                tool.function.arguments
             )
             with open(
                 args["file_path"]
