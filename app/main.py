@@ -20,6 +20,7 @@ def main():
 
     messages = [{"role": "user", "content": args.p}]
     
+    # tool definitions
     tools = [
         {
             "type": "function", 
@@ -29,18 +30,29 @@ def main():
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "file_path": {
-                            "type": "string",
-                            "description": "The path to the file to read"
-                        }
+                        "file_path": {"type": "string", "description": "The path to the file to read"}
                     },
                     "required": ["file_path"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "write",
+                "description": "Write content to a file",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "file_path": {"type": "string", "description": "The path of the file to write to"},
+                        "content": {"type": "string", "description": "The content to write to the file"}
+                    },
+                    "required": ["file_path", "content"]
                 }
             }
         }
     ]
 
-    # agent loop
     while True:
         response = client.chat.completions.create(
             model="anthropic/claude-haiku-4.5",
@@ -49,8 +61,6 @@ def main():
         )
 
         assistant_message = response.choices[0].message
-        
-        # record history
         messages.append(assistant_message)
 
         if not assistant_message.tool_calls:
@@ -59,21 +69,31 @@ def main():
             break
 
         for tool_call in assistant_message.tool_calls:
-            if tool_call.function.name == "read":
-                function_args = json.loads(tool_call.function.arguments)
-                file_path = function_args.get("file_path")
-                
-                try:
-                    with open(file_path, "r") as f:
-                        content = f.read()
-                except Exception as e:
-                    content = f"Error reading file: {str(e)}"
+            function_name = tool_call.function.name
+            function_args = json.loads(tool_call.function.arguments)
+            
+            result_content = ""
 
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tool_call.id,
-                    "content": content
-                })
+            if function_name == "read":
+                try:
+                    with open(function_args["file_path"], "r") as f:
+                        result_content = f.read()
+                except Exception as e:
+                    result_content = f"Error reading file: {str(e)}"
+
+            elif function_name == "write":
+                try:
+                    with open(function_args["file_path"], "w") as f:
+                        f.write(function_args["content"])
+                    result_content = f"Successfully wrote to {function_args['file_path']}"
+                except Exception as e:
+                    result_content = f"Error writing file: {str(e)}"
+
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": result_content
+            })
 
 if __name__ == "__main__":
     main()
