@@ -2,6 +2,7 @@ import argparse
 import os
 import sys
 import json
+import subprocess
 
 from openai import OpenAI
 
@@ -17,10 +18,8 @@ def main():
         raise RuntimeError("OPENROUTER_API_KEY is not set")
 
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-
     messages = [{"role": "user", "content": args.p}]
     
-    # tool definitions
     tools = [
         {
             "type": "function", 
@@ -50,6 +49,20 @@ def main():
                     "required": ["file_path", "content"]
                 }
             }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "bash",
+                "description": "Execute a shell command",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "command": {"type": "string", "description": "The command to execute"}
+                    },
+                    "required": ["command"]
+                }
+            }
         }
     ]
 
@@ -69,25 +82,31 @@ def main():
             break
 
         for tool_call in assistant_message.tool_calls:
-            function_name = tool_call.function.name
-            function_args = json.loads(tool_call.function.arguments)
-            
+            name = tool_call.function.name
+            func_args = json.loads(tool_call.function.arguments)
             result_content = ""
 
-            if function_name == "read":
-                try:
-                    with open(function_args["file_path"], "r") as f:
+            try:
+                if name == "read":
+                    with open(func_args["file_path"], "r") as f:
                         result_content = f.read()
-                except Exception as e:
-                    result_content = f"Error reading file: {str(e)}"
-
-            elif function_name == "write":
-                try:
-                    with open(function_args["file_path"], "w") as f:
-                        f.write(function_args["content"])
-                    result_content = f"Successfully wrote to {function_args['file_path']}"
-                except Exception as e:
-                    result_content = f"Error writing file: {str(e)}"
+                
+                elif name == "write":
+                    with open(func_args["file_path"], "w") as f:
+                        f.write(func_args["content"])
+                    result_content = f"Successfully wrote to {func_args['file_path']}"
+                
+                elif name == "bash":
+                    process = subprocess.run(
+                        func_args["command"],
+                        shell=True,
+                        capture_output=True,
+                        text=True
+                    )
+                    result_content = f"STDOUT:\n{process.stdout}\nSTDERR:\n{process.stderr}"
+            
+            except Exception as e:
+                result_content = f"Error: {str(e)}"
 
             messages.append({
                 "role": "tool",
